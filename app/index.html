@@ -333,7 +333,7 @@
 <script src="i18n.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "0.25";
+const APP_VERSION = "0.26";
 const LEGAL = { terms: "1.0-draft", privacy: "1.0-draft" };
 const KEY = "skatelog.proto.v2";
 const PRICES = { pro: 10000, elite: 15000, coach: 1000 };
@@ -1331,12 +1331,34 @@ function nelderMead(f, x0, step, it) {
   return P[F.indexOf(Math.min(...F))];
 }
 const rinkById = id => S.rinks.find(r => r.id === id);
-S.rinks.forEach(r => (r.marks || []).forEach(m => { if (m.kind === "start") m.kind = "start_" + (5 * (r.lap_m || 200)); }));   // 0.23 marks: "start" meant the 5-lap start
-function lineOf(r, kind) {                           // every parent's mark is one vote; the line is their accuracy-weighted mean
+S.rinks.forEach(r => (r.marks || []).forEach(m => {
+  if (m.kind === "start") m.kind = "start_" + (5 * (r.lap_m || 200));                        // 0.23 marks: "start" meant the 5-lap start
+  if (/^finish_\d+$/.test(m.kind)) { m.was = m.kind; m.kind = "finish"; }                    // 0.26: every race finishes on the one finish line
+}));
+const LINE_OUT_M = 6;                                // a mark this far along the track from the others is GPS drift, not a vote
+function wmedian(v, w) { const o = v.map((x, i) => [x, w[i]]).sort((a, b) => a[0] - b[0]), H = w.reduce((a, b) => a + b, 0) / 2; let c = 0; for (const [x, k] of o) { c += k; if (c >= H) return x; } return o[o.length - 1][0]; }
+function lineOf(r, kind) {                           // every parent's mark is one vote: drift is set aside, the rest are averaged by GPS accuracy
   const M = (r.marks || []).filter(m => m.kind === kind); if (!M.length) return null;
-  const w = M.map(m => 1 / Math.max(m.acc, 1) ** 2), W = w.reduce((a, b) => a + b, 0);
-  const p = { lat: M.reduce((a, m, i) => a + m.lat * w[i], 0) / W, lng: M.reduce((a, m, i) => a + m.lng * w[i], 0) / W, acc: Math.min(...M.map(m => m.acc)), n: M.length };
-  if (r.geo) { const [x, y] = GEO.xy(r.geo.origin, p); p.s = GEO.sOf(r.geo, r.lap_m, x, y); }
+  const g = r.geo, P = g ? GEO.perim(g, GEO.rad(g, r.lap_m)) : 0;
+  const w = M.map(m => 1 / Math.max(m.acc, 1) ** 2);
+  let d;                                             // each mark's distance from the middle of the votes
+  if (g) {                                           // along the skating line: across the track doesn't matter for a line
+    const s = M.map(m => { const [x, y] = GEO.xy(g.origin, m); return GEO.sOf(g, r.lap_m, x, y); });
+    const ref = s[w.indexOf(Math.max(...w))], rel = s.map(v => ((v - ref + P * 1.5) % P) - P / 2), md = wmedian(rel, w);
+    d = rel.map(v => v - md); M.forEach((m, i) => m._s = ref + rel[i]);
+  } else {                                           // no rink shape yet: plain distance on the ground
+    const o = { lat: wmedian(M.map(m => m.lat), w), lng: wmedian(M.map(m => m.lng), w) };
+    d = M.map(m => Math.hypot(...GEO.xy(o, m)));
+  }
+  let keep = M.map((m, i) => Math.abs(d[i]) <= LINE_OUT_M), unsure = false;
+  if (M.length >= 2 && keep.filter(Boolean).length < 2) {   // no two marks agree: use the newest (a re-mark usually fixes a bad one) and ask for another
+    const nw = M.reduce((a, m, i) => m.at > M[a].at ? i : a, 0); keep = M.map((m, i) => i === nw); unsure = true; }
+  const K = M.filter((m, i) => keep[i]), wk = w.filter((x, i) => keep[i]), W = wk.reduce((a, b) => a + b, 0);
+  M.forEach((m, i) => m._out = !keep[i]);
+  const p = { lat: K.reduce((a, m, i) => a + m.lat * wk[i], 0) / W, lng: K.reduce((a, m, i) => a + m.lng * wk[i], 0) / W,
+    acc: Math.min(...K.map(m => m.acc)), n: K.length, out: M.length - K.length, unsure };
+  if (g) p.s = ((K.reduce((a, m, i) => a + m._s * wk[i], 0) / W) % P + P) % P;
+  M.forEach(m => delete m._s);
   return p;
 }
 function raceDist(r, m) {                          // measured race distance from its lines: full laps + the stretch from start to finish
@@ -1344,16 +1366,21 @@ function raceDist(r, m) {                          // measured race distance fro
   const P = r.lap_m || GEO.perim(r.geo, GEO.rad(r.geo, r.lap_m)), part = ((b.s - a.s) % P + P) % P, full = Math.floor((m - part + P * 0.25) / P);
   return { part, laps: full, d: full * P + part };
 }
-function raceLinesCard(r) {                          // every race distance the rink runs: its start line, and its own finish line for races of a lap or less
+function lineState(L) {                              // "marked (±2 m, 3 marks) · 2 set aside", or a request to mark again when no two marks agree
+  if (!L) return T("rs_unmarked");
+  if (L.unsure) return T("rs_marks_disagree");
+  return T("rs_marked", { acc: Math.round(L.acc), n: L.n }) + (L.out ? " · " + T("rs_marks_out", { n: L.out }) : "");
+}
+function raceLinesCard(r) {                          // every race distance the rink runs: its own start line; all finish on the finish line
   const lap = r.lap_m || 200, main = [200, 500, 1000], shown = [...new Set([...main, ...FORMATS.filter(m => lineOf(r, "start_" + m))])].sort((a, b) => a - b);
   const btn = (kd, label) => lineOf(r, kd) ? `<button type="button" class="chip" data-mark="${kd}">${T("rs_remark", { line: esc(label) })}</button>` : `<button type="button" class="chip on" data-mark="${kd}">${esc(label)} ${T("lm_here")}</button>`;
-  const row = m => { const d = r.geo ? raceDist(r, m) : null, st = lineOf(r, "start_" + m), fn = m <= lap ? lineOf(r, "finish_" + m) : lineOf(r, "finish");
+  const row = m => { const d = r.geo ? raceDist(r, m) : null, st = lineOf(r, "start_" + m), fn = lineOf(r, "finish");
     return `<div style="border-top:1px solid var(--line);padding:10px 0 4px"><div class="kv" style="border:0;padding:0"><span><b>${m} m</b></span><span>${d ? T(d.laps === 1 ? "rs_race_d1" : "rs_race_d", { laps: d.laps, part: Math.round(d.part), d: Math.round(d.d) }) : st && fn ? T("rs_race_marked") : T("rs_unmarked")}</span></div>
-      <div class="meta">${m <= lap ? T("rs_own_finish") : T("rs_lap_finish")}</div>
-      <div class="chips" style="padding:6px 0 0;flex-wrap:wrap">${btn("start_" + m, t("rl_start_l"))}${m <= lap ? btn("finish_" + m, t("rl_finish_l")) : ""}</div></div>`; };
+      <div class="meta">${T("rs_lap_finish")}${st && (st.out || st.unsure) ? " · " + T("rl_start_l") + ": " + lineState(st) : ""}</div>
+      <div class="chips" style="padding:6px 0 0;flex-wrap:wrap">${btn("start_" + m, t("rl_start_l"))}</div></div>`; };
   const other = FORMATS.filter(m => !shown.includes(m));
   return `<h2>${T("rs_races")}</h2><div class="card" style="padding-top:6px">
-    <div style="padding:6px 0 4px"><div class="kv" style="border:0;padding:0"><span><b>${T("ln_finish")}</b></span><span>${lineOf(r, "finish") ? T("rs_race_marked_l") : T("rs_unmarked")}</span></div>
+    <div style="padding:6px 0 4px"><div class="kv" style="border:0;padding:0"><span><b>${T("ln_finish")}</b></span><span>${lineState(lineOf(r, "finish"))}</span></div>
       <div class="chips" style="padding:6px 0 0">${btn("finish", t("ln_finish").toLowerCase())}</div></div>
     ${shown.map(row).join("")}
     ${other.length ? `<details style="border-top:1px solid var(--line);padding-top:8px"><summary class="meta">${T("rs_other_d")}</summary>${other.map(row).join("")}</details>` : ""}</div>
@@ -1376,7 +1403,9 @@ function drawRink(cv, r, raw) {                      // edge, skating line, the 
       const a = GEO.at(g, g.R + 3, GEO.remap(g, rs, L.s, g.R + 3)), b = GEO.at(g, rs - 4, GEO.remap(g, rs, L.s, rs - 4));
       x.strokeStyle = col; x.lineWidth = 4; x.beginPath(); x.moveTo(X(a), Y(a)); x.lineTo(X(b), Y(b)); x.stroke();
       const near = placed.filter(p => Math.abs(p[0] - X(a)) < 90 && Math.abs(p[1] - Y(a)) < 30).length; placed.push([X(a), Y(a)]);
-      x.fillStyle = col; x.font = "bold 12px Inter, sans-serif"; x.fillText(lineName(kd), X(a) + 6, Y(a) + 14 + near * 14); }); }
+      x.fillStyle = col; x.font = "bold 12px Inter, sans-serif"; x.fillText(lineName(kd), X(a) + 6, Y(a) + 14 + near * 14);
+      (r.marks || []).filter(m => m.kind === kd).forEach(m => { const q = GEO.xy(g.origin, m); x.beginPath(); x.arc(X(q), Y(q), 3, 0, 7);
+        if (m._out) { x.strokeStyle = "#8a93a8"; x.lineWidth = 1.5; x.stroke(); } else { x.fillStyle = col; x.fill(); } }); }); }
 }
 const WALK = { fixes: [], watch: null, on: false, lock: null, res: null };
 screens.rinksetup = () => {
@@ -1511,11 +1540,11 @@ function timingRink() {
   if (SW.practice && S.live) return rinkById(S.live.rink_id);
   const k = currentSkater(); return rinkById(S.swRink || (k && lastOf(k.id, "rink_id")) || (S.rinks[0] || {}).id);
 }
-// which lines a timing needs: laps → the lap/finish line; a race → its own start line, and its own finish line when it is a lap or less
+// which lines a timing needs: laps → the finish line; a race → its own start line and the finish line (every race finishes there)
 // (single-lap races start and finish on separate lines, so the race is a little more than a lap); race lines rarely change at a rink
 function neededLines(r, m) {
   if (!m) return ["finish"];
-  return m <= (r.lap_m || 200) ? ["start_" + m, "finish_" + m] : ["start_" + m, "finish"];
+  return ["start_" + m, "finish"];                   // 0.26: every race finishes on the finish line
 }
 function lineName(kind) {
   if (kind === "finish") return t("ln_finish");

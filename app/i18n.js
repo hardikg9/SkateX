@@ -852,7 +852,7 @@ Object.assign(SL_I18N.en, {                          // v0.23 rink setup, line m
   rs_sf: "Start to finish", rs_sf_v: "{m} m along the lap",
   rs_mark_hint: "Lines are marked once, while timing: the first time you time laps here (the lap line) or a race of each distance (its start line, and its finish line for races of a lap or less). After that, nothing to do.",
   rs_walk: "Walk the edge (2 laps)", rs_walk_again: "Walk the edge again", rs_oval: "Match an oval on the map", rs_later: "Later",
-  rs_votes: "Every walk and every mark is one vote: other parents at this rink add to it, and no single one can move it.",
+  rs_votes: "Every walk and every mark is one vote: other parents at this rink add to it, and no single one can move it. A mark more than 6 m along the track from the others is GPS drift and is set aside (grey on the map).",
   rs_card: "Rink setup", rs_c_walk: "Shape walked", rs_c_oval: "Shape from map", rs_c_none: "Shape not set", rs_c_lines: "lap line marked", rs_c_nolines: "lap line not marked",
   rw_title: "Walk the outer edge", rw_sub: "Walk two full laps of {name}'s outer edge in the skating direction (anticlockwise), at a normal pace, phone in your hand. Keep the screen on.",
   rw_time: "time", rw_laps: "laps", rw_gps: "GPS m", rw_go: "Start walking", rw_stop: "Stop", rw_sample: "Use the sample walk (VN, 21 Nov)",
@@ -884,7 +884,7 @@ Object.assign(SL_I18N.en, {                          // v0.23 rink setup, line m
   lm_h_race: "First {m} m race timed at {rink}", lm_here: "here", lm_later: "Not now", lm_saved: "{line} marked",
   rs_races: "Race lines", rs_race_d: "{laps} laps + {part} m = {d} m", rs_race_d1: "1 lap + {part} m = {d} m", rs_race_marked: "start marked", rs_races_none: "None yet. Each race distance's lines are marked the first time one is timed here.",
   rs_races_hint: "Race lines rarely change at a rink. If they are repainted, re-mark them the next time you time that race.",
-  rs_remark: "Re-mark {line}", rs_race_marked_l: "marked", rs_own_finish: "Its own finish line (a lap or less)", rs_lap_finish: "Finishes on the lap line",
+  rs_remark: "Re-mark {line}", rs_race_marked_l: "marked", rs_own_finish: "Its own finish line (a lap or less)", rs_lap_finish: "Finishes on the finish line", rs_marks_out: "{n} set aside (GPS drift)", rs_marks_disagree: "marks disagree: mark it again",
   rs_other_d: "Other distances", rs_races_hint2: "Mark these at the rink, standing on the edge level with each line, any time: now, or when you first time that race (the app asks then). They rarely change.",
   rw_save: "Save shape", ro_save: "Save oval", rl_both: "Start / finish line", rs_sf_same: "the same line"
 });
