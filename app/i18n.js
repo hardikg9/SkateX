@@ -923,7 +923,7 @@ Object.assign(window.SL_I18N.en, {
   fit_r_2: "2 minutes mixes sprint and aerobic fitness: the 1000 m and 1500 m.",
   fit_r_5: "5 minutes is mostly aerobic fitness: the 3000 m, and recovering between heats.",
   fit_r_10: "10 minutes is aerobic endurance: the base that lets every other effort recover faster.",
-  fit_score_how_skip: "Score: jump height × jumps per minute (metres jumped per minute × 10), averaged over the rounds. Compare a skater with their own earlier tests of the same length.",
+  fit_score_how_skip: "Score: jump height × jumps per minute (metres jumped per minute × 25), averaged over the rounds. Compare a skater with their own earlier tests of the same length.",
   fit_score_how_run: "Score: metres per minute ÷ 3, averaged over the rounds. Distance = strides counted × stride length, worked out from cadence and height ({h} cm; set height in the skater profile). Compare a skater with their own earlier tests of the same length.",
   fit_score_how_slide: "Score: crossings per minute × 1.6, averaged over the rounds. Compare a skater with their own earlier tests of the same length, on the same board.",
   fit_proto_note: "Prototype: these numbers come from a simulated sensor.",

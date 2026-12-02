@@ -2061,7 +2061,7 @@ const FITDET = {                                       // what the app runs on t
     const h = kind === "skip" && ev.length ? ev.reduce((x, e) => x + e.h, 0) / ev.length : null;
     const hFirst = kind === "skip" ? fitAvg(ev.filter(e => e.t < sec * 0.2).map(e => e.h)) : null, hLast = kind === "skip" ? fitAvg(ev.filter(e => e.t >= sec * 0.8).map(e => e.h)) : null;
     const dist = kind === "run" ? Math.round(ev.reduce((x, e) => x + e.h, 0)) : null;
-    const pts = kind === "skip" ? (ev.reduce((x, e) => x + e.h, 0) / 100) / (sec / 60) * 10           // jump-metres per minute × 10
+    const pts = kind === "skip" ? (ev.reduce((x, e) => x + e.h, 0) / 100) / (sec / 60) * 25           // jump-metres per minute × 25
               : kind === "run" ? dist / (sec / 60) / 3                                              // metres per minute ÷ 3
               : n / (sec / 60) * 1.6;                                                                // crossings per minute × 1.6
     return { count: n, per_min: Math.round(n / (sec / 60)), rate: rate.map(x => x * 6), height_cm: h != null ? +h.toFixed(1) : null,
