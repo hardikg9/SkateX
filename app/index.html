@@ -2043,13 +2043,19 @@ const FITDET = {                                       // what the app runs on t
     }
     return J;
   },
+  cycles(a, th = 2.0, gap = 1.2) {                  // slideboard v2: one hard hit per full cycle (2 crossings), tallest first
+    const c = []; for (let i = 1; i < a.length - 1; i++) if (a[i] >= th && a[i] >= a[i - 1] && a[i] >= a[i + 1]) c.push(i);
+    c.sort((x, y) => a[y] - a[x]); const k = [];
+    for (const i of c) if (!k.some(j => Math.abs(j - i) < gap * FIT_HZ)) k.push(i);
+    return k.sort((x, y) => x - y).map(i => ({ t: i / FIT_HZ }));
+  },
   strikes(a, th = 2.8, gap = 0.3) {                 // foot strikes (or bumper landings): peaks over th g at least gap s apart
     const S2 = []; let last = -1e9;
     for (let i = 1; i < a.length - 1; i++) if (a[i] > th && a[i] >= a[i - 1] && a[i] >= a[i + 1] && i - last > gap * FIT_HZ) { S2.push({ t: i / FIT_HZ }); last = i; }
     return S2;
   },
   summary(kind, a, sec, hcm) {                       // per rep: count, rate per 10 s, height or distance, pace held, points
-    let ev = kind === "skip" ? FITDET.jumps(a) : kind === "slide" ? FITDET.strikes(a, 2.6, 0.6) : FITDET.strikes(a);
+    let ev = kind === "skip" ? FITDET.jumps(a) : kind === "slide" ? FITDET.cycles(a) : FITDET.strikes(a);
     if (kind === "run") ev = ev.map((e, i) => { const T2 = i ? e.t - ev[i - 1].t : (ev[1] ? ev[1].t - e.t : 0.6);   // stride time → cadence → stride length
       return { t: e.t, h: 2 * stepLen(hcm || 150, 120 / T2) }; });
     const mult = kind === "skip" ? 1 : 2;           // one sock: steps (or crossings) = 2 × that foot's strikes
@@ -2164,7 +2170,7 @@ screens.fitrun.init = () => {
     if (R.phase === "work" && R.sig) {                 // live count from the (simulated) stream so far
       const n = Math.min(R.sig.length, Math.round(el * FIT_HZ)), part = R.sig.slice(0, n);
       if (R.kind === "skip") { const J = FITDET.jumps(part); $("#fcnt").textContent = J.length; const L = J.slice(-10); if (L.length) $("#fh").textContent = fitAvg(L.map(j => j.h)).toFixed(1); }
-      else if (R.kind === "slide") $("#fcnt").textContent = 2 * FITDET.strikes(part, 2.6, 0.6).length;
+      else if (R.kind === "slide") $("#fcnt").textContent = 2 * FITDET.cycles(part).length;
       else { const Sm = FITDET.summary("run", part, Math.max(1, el), R.hcm); $("#fcnt").textContent = Sm.count; $("#fh").textContent = Sm.dist; }
     }
   }, 250);
