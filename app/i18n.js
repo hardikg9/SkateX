@@ -889,13 +889,14 @@ Object.assign(SL_I18N.en, {                          // v0.23 rink setup, line m
   rw_save: "Save shape", ro_save: "Save oval", rl_both: "Start / finish line", rs_sf_same: "the same line"
 });
 Object.assign(window.SL_I18N.en, {
-  fit_title: "Fitness test", fit_entry_d: "1, 2 or 5 minutes all-out: skipping or running, sensor in the sock",
-  fit_sub: "Race fitness for 500 m to 3000 m: how hard you can go, and how well you hold it, for 1, 2 or 5 minutes.",
-  fit_what: "Test", fit_skip: "Skipping", fit_run: "Running", fit_len: "How long", fit_min: "{n} min",
+  fit_title: "Fitness test", fit_entry_d: "All-out skipping, running or slideboard, sensor in the sock",
+  fit_sub: "Race fitness for 500 m to 3000 m: how hard you can go, and how well you hold it, for 1 to 10 minutes.",
+  fit_what: "Test", fit_skip: "Skipping", fit_run: "Running", fit_slide: "Slideboard", fit_crossings: "crossings", fit_m: "m", fit_len: "How long", fit_min: "{n} min",
   fit_reps: "Times", fit_rest: "Rest between", fit_sock: "Sensor in the sock",
   fit_how_h: "How it works",
-  fit_how_skip: "Put the sensor in the sock, on the outside of the ankle. Skip as fast and as high as you can for {d} min, rest {r} min, and do it {n} times. The sensor counts every jump, measures how high it was, and how much you slowed down at the end. About {total} min in all.",
-  fit_how_run: "Put the sensor in the sock, on the outside of the ankle. Run as fast as you can for {d} min on a track or rink, rest {r} min, and do it {n} times. The sensor counts steps and how much you slowed down; after each run, enter the distance. About {total} min in all.",
+  fit_how_skip: "Put the sensor in the sock, on the outside of the ankle. Skip with both feet together, as fast and as high as you can, for {d} min; rest {r} min, and do it {n} times. The sensor counts every jump, measures how high it was, and how much you slowed down at the end. About {total} min in all.",
+  fit_how_run: "Put the sensor in the sock, on the outside of the ankle. Run as fast as you can for {d} min on a track or rink, rest {r} min, and do it {n} times. The sensor counts your steps and works out the distance from each stride, and how much you slowed down. Nothing to type in. About {total} min in all.",
+  fit_how_slide: "Put the sensor in the sock, on the outside of the ankle. Slide from bumper to bumper as fast as you can, in a low skating position, for {d} min; rest {r} min, and do it {n} times. The sensor counts every crossing and how much you slowed down. About {total} min in all.",
   fit_safe_h: "Before you start",
   fit_safe: "Warm up for 10 minutes first. Skip the test if unwell or injured. An adult should watch. Stop at once for pain, dizziness or chest discomfort. 5-minute tests are hard: do them on a fresh day, not after a race.",
   fit_start: "Start test", fit_hist: "Earlier tests", fit_pts: "points", fit_bests: "Your best scores: 1 min {a} · 2 min {b} · 5 min {c}.",
@@ -910,7 +911,7 @@ Object.assign(window.SL_I18N.en, {
   fit_proto_sensor: "Prototype: the sensor stream is simulated; the counting is the same detector the app will run on the real sensor.",
   fit_score: "Fitness score", fit_held_short: "pace held", fit_repeat_short: "last round vs first", fit_vs_last: "vs last test",
   fit_per_min: "Per minute", fit_height: "Jump height", fit_dist: "Distance", fit_held: "Pace held",
-  fit_pace_h: "Pace through each round", fit_pace_d: "Each bar is 10 seconds. Green: the opening fifth; orange: the last fifth.",
+  fit_pace_h: "Pace through each round", fit_pace_d: "Each bar is 10 seconds (30 s or 1 min in long tests). Green: the opening fifth; orange: the last fifth.",
   fit_h_change: "jumps {a} cm at the start, {b} cm at the end",
   fit_read_h: "What it says",
   fit_r_held_good: "Held {n}% of the opening pace to the end of {d} min: very little fade.",
@@ -921,8 +922,13 @@ Object.assign(window.SL_I18N.en, {
   fit_r_1: "1 minute is mostly sprint (anaerobic) fitness: the 500 m and 1000 m.",
   fit_r_2: "2 minutes mixes sprint and aerobic fitness: the 1000 m and 1500 m.",
   fit_r_5: "5 minutes is mostly aerobic fitness: the 3000 m, and recovering between heats.",
+  fit_r_10: "10 minutes is aerobic endurance: the base that lets every other effort recover faster.",
   fit_score_how_skip: "Score: jump height × jumps per minute (metres jumped per minute × 10), averaged over the rounds. Compare a skater with their own earlier tests of the same length.",
-  fit_score_how_run: "Score: metres per minute ÷ 3, averaged over the rounds. Compare a skater with their own earlier tests of the same length.",
+  fit_score_how_run: "Score: metres per minute ÷ 3, averaged over the rounds. Distance = strides counted × stride length, worked out from cadence and height ({h} cm; set height in the skater profile). Compare a skater with their own earlier tests of the same length.",
+  fit_score_how_slide: "Score: crossings per minute × 1.6, averaged over the rounds. Compare a skater with their own earlier tests of the same length, on the same board.",
   fit_proto_note: "Prototype: these numbers come from a simulated sensor.",
+  fit_scores_h: "Fitness scores", fit_new: "New test", fit_latest: "Latest", fit_change: "Change", fit_best: "Best", fit_open: "All tests", fit_try: "Take a test",
+  fit_none: "No fitness tests yet. Skipping, running or slideboard, with the sensor in the sock.",
+  height_optional: "Height in cm (optional)", height_ph: "e.g. 148",
   fit_delete: "Delete this test", fit_delete_q: "Delete this fitness test?"
 });
