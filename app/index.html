@@ -333,7 +333,7 @@
 <script src="i18n.js"></script>
 <script>
 "use strict";
-const APP_VERSION = "0.26";
+const APP_VERSION = "0.27";
 const LEGAL = { terms: "1.0-draft", privacy: "1.0-draft" };
 const KEY = "skatelog.proto.v2";
 const PRICES = { pro: 10000, elite: 15000, coach: 1000 };
@@ -1964,9 +1964,200 @@ screens.skate = () => {
     <button class="gz-cta" onclick="go('${L ? "live" : "practice"}')">${L ? `<span class="live"></span>${T("gz_back_in")}` : T("gz_start_now")}</button></div>
   <div class="gz-hero race raced">${LANES}${act.length ? `<div class="kick">${T("meet_active")}</div>` : ""}<div class="ttl">${T("race")}</div>
     <div class="sub2">${act.length ? T("meets_active", { n: act.length, names: esc(act.map(e => e.name || t("race_event")).join(", ")) }) : T("race_d")}</div>
-    <button class="gz-cta" onclick="go('races')">${act.length ? `<span class="live"></span>${T("gz_open_meet")}` : T("gz_new_meet")}</button></div>`;
+    <button class="gz-cta" onclick="go('races')">${act.length ? `<span class="live"></span>${T("gz_open_meet")}` : T("gz_new_meet")}</button></div>
+  ${fitCard(k)}`;
 };
 screens.skate.init = () => { if (!SW.running) { SW.race = null; SW.practice = false; SW.forOther = false; } wireWho(); };
+
+// ================================================================ v0.27 Fitness test: 1, 2 or 5 minutes all-out, sensor in the sock
+// The skater skips rope (or runs) as hard as they can for the test time, rests, and repeats (3 by default). The sensor
+// in the sock counts jumps (or steps), measures each jump's height from its flight time (h = g·t²/8) and how much the
+// pace falls by the end. Score = the reps' average. The prototype has no live sensor: FITSIM makes a realistic 104 Hz
+// accelerometer trace and the same detector the app will run (FITDET) reads it, so every number below comes from the detector.
+const FIT_DUR = [1, 2, 5], FIT_REST = { 1: 4, 2: 6, 5: 10 };             // minutes of rest between reps
+const FIT_HZ = 104, FIT_G = 9.81;
+function fitRand(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+const FITSIM = {                                       // |acc| in g at 104 Hz from a sock sensor
+  skip(sec, lvl, rep, seed) {                         // lvl ~1 (fit) .. 0.6; rep 0..2 (later reps start a little tired)
+    const R = fitRand(seed), out = []; let t = 0, n = 0;
+    const r0 = (2.3 + 0.5 * lvl) * (1 - 0.03 * rep), tf0 = (0.19 + 0.06 * lvl) * (1 - 0.03 * rep);   // jumps/s, flight s
+    while (t < sec) {
+      const f = t / sec, slow = 1 - (0.07 + 0.18 * (1 - lvl)) * Math.pow(f, 1.4) * (sec > 90 ? 1.25 : 1);
+      if (R() < 0.004 * (1 + 3 * f)) {                 // a trip on the rope: 1-2 s standing
+        const p = 1 + R(); for (let i = 0; i < p * FIT_HZ; i++) out.push(1 + 0.05 * (R() - 0.5)); t += p; continue; }
+      const per = 1 / (r0 * slow) * (0.95 + 0.1 * R()), tf = Math.min(per * 0.62, tf0 * slow * (0.92 + 0.16 * R()));
+      const nf = Math.round(tf * FIT_HZ), nc = Math.max(4, Math.round((per - tf) * FIT_HZ));
+      for (let i = 0; i < nf; i++) out.push(0.06 + 0.12 * R());                        // flight: close to free fall
+      for (let i = 0; i < nc; i++) { const x = i / nc;                                  // landing spike, then the push-off
+        out.push(x < 0.15 ? 2.5 + 3 * R() * (1 - x / 0.15) : 1.1 + 0.9 * Math.sin(Math.PI * x) + 0.15 * (R() - 0.5)); }
+      t += (nf + nc) / FIT_HZ; n++; out.hs = (out.hs || 0) + FIT_G * (nf / FIT_HZ) ** 2 / 8 * 100;
+    }
+    out.n = n; return out;                            // true count and summed height, for the detector tests
+  },
+  run(sec, lvl, rep, seed) {                          // one foot: a strike every stride
+    const R = fitRand(seed), out = []; let t = 0;
+    const c0 = (1.55 + 0.25 * lvl) * (1 - 0.025 * rep);                              // strides/s
+    while (t < sec) {
+      const f = t / sec, slow = 1 - (0.08 + 0.2 * (1 - lvl)) * Math.pow(f, 1.3) * (sec > 90 ? 1.25 : 1);
+      const per = 1 / (c0 * slow) * (0.96 + 0.08 * R()), n = Math.round(per * FIT_HZ);
+      for (let i = 0; i < n; i++) { const x = i / n;
+        out.push(x < 0.06 ? 3.5 + 4 * R() : x < 0.35 ? 1.2 + 0.8 * Math.sin(Math.PI * (x - 0.06) / 0.29) : 0.6 + 1.4 * R() * Math.sin(Math.PI * (x - 0.35) / 0.65)); }
+      t += n / FIT_HZ; out.n = (out.n || 0) + 1;
+    }
+    return out;
+  }
+};
+const FITDET = {                                       // what the app runs on the sensor stream
+  jumps(a) {                                          // flight = |acc| below 0.4 g for 80-700 ms
+    const J = []; let s = -1;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] < 0.4) { if (s < 0) s = i; }
+      else if (s >= 0) { const d = (i - s) / FIT_HZ; if (d >= 0.08 && d <= 0.7) J.push({ t: s / FIT_HZ, tf: d }); s = -1; }
+    }
+    return J.map(j => ({ t: j.t, h: FIT_G * j.tf * j.tf / 8 * 100 }));               // height in cm
+  },
+  strikes(a) {                                        // foot strikes: peaks over 2.8 g at least 0.3 s apart
+    const S2 = []; let last = -1e9;
+    for (let i = 1; i < a.length - 1; i++) if (a[i] > 2.8 && a[i] >= a[i - 1] && a[i] >= a[i + 1] && i - last > 0.3 * FIT_HZ) { S2.push({ t: i / FIT_HZ }); last = i; }
+    return S2;
+  },
+  summary(kind, a, sec, dist) {                      // per rep: count, rate per 10 s, height, pace held, points
+    const ev = kind === "skip" ? FITDET.jumps(a) : FITDET.strikes(a).map(e => ({ t: e.t }));
+    const mult = kind === "skip" ? 1 : 2;           // one sock: steps = 2 × strikes
+    const bins = Math.ceil(sec / 10), rate = Array(bins).fill(0), work = Array(bins).fill(0);
+    ev.forEach(e => { const b = Math.min(bins - 1, Math.floor(e.t / 10)); rate[b] += mult; work[b] += (e.h || 1) * mult; });
+    const n = ev.length * mult, k = Math.max(1, Math.round(bins / 5));
+    const first = work.slice(0, k).reduce((x, y) => x + y, 0), last = work.slice(-k).reduce((x, y) => x + y, 0);
+    const held = first ? Math.round(100 * last / first) : null;
+    const h = kind === "skip" && ev.length ? ev.reduce((x, e) => x + e.h, 0) / ev.length : null;
+    const hFirst = kind === "skip" ? fitAvg(ev.filter(e => e.t < sec * 0.2).map(e => e.h)) : null, hLast = kind === "skip" ? fitAvg(ev.filter(e => e.t >= sec * 0.8).map(e => e.h)) : null;
+    const pts = kind === "skip" ? (ev.reduce((x, e) => x + e.h, 0) / 100) / (sec / 60) * 10           // jump-metres per minute × 10
+                                : dist ? dist / (sec / 60) / 3 : null;                              // metres per minute ÷ 3
+    return { count: n, per_min: Math.round(n / (sec / 60)), rate: rate.map(x => x * 6), height_cm: h != null ? +h.toFixed(1) : null,
+      h_first: hFirst != null ? +hFirst.toFixed(1) : null, h_last: hLast != null ? +hLast.toFixed(1) : null, held, dist: dist || null, points: pts != null ? Math.round(pts) : null };
+  }
+};
+function fitAvg(v) { return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
+function fitTests(k) { return (S.fits || []).filter(f => f.skater_id === (k && k.id)).sort((a, b) => b.at.localeCompare(a.at)); }
+function fitScore(reps) { const p = reps.map(r => r.points).filter(x => x != null); return p.length ? Math.round(fitAvg(p)) : null; }
+function fitLabel(f) { return t(f.kind === "skip" ? "fit_skip" : "fit_run") + " · " + T("fit_min", { n: f.dur }); }
+const FR = { timer: null };                          // the running test (kept in memory; a finished test is saved to S.fits)
+function fitCard(k) {                                // on the Skate tab
+  const L = fitTests(k)[0];
+  return `<div class="card tap" onclick="go('fit')" style="display:flex;align-items:center;gap:12px"><div class="av" style="background:var(--lime);color:var(--midnight);font-weight:800">${L && L.score != null ? L.score : "⏱"}</div>
+    <div style="flex:1"><b>${T("fit_title")}</b><div class="meta">${L ? `${esc(fitLabel(L))} · ${esc(dfmt(new Date(L.at), { day: "numeric", month: "short" }))}` : T("fit_entry_d")}</div></div><span class="chev">›</span></div>`;
+}
+screens.fit = () => {
+  const k = currentSkater(); if (!k) { setTimeout(() => go("skate")); return ""; }
+  if (FR.run) { setTimeout(() => go("fitrun")); return ""; }
+  const c = S.fitCfg = S.fitCfg || { kind: "skip", dur: 1, reps: 3, rest: FIT_REST[1], side: "left_ankle" };
+  const H = fitTests(k);
+  const best = d => { const v = H.filter(f => f.kind === c.kind && f.dur === d && f.score != null); return v.length ? Math.max(...v.map(f => f.score)) : null; };
+  return `${back("skate", "")}<h1>${T("fit_title")}</h1><p class="sub">${T("fit_sub")}</p>
+  <label>${T("fit_what")}</label><div class="seg" id="fk"><button type="button" data-v="skip" class="${c.kind === "skip" ? "on" : ""}">${T("fit_skip")}</button><button type="button" data-v="run" class="${c.kind === "run" ? "on" : ""}">${T("fit_run")}</button></div>
+  <label>${T("fit_len")}</label><div class="seg" id="fd">${FIT_DUR.map(d => `<button type="button" data-v="${d}" class="${c.dur === d ? "on" : ""}">${T("fit_min", { n: d })}</button>`).join("")}</div>
+  <div class="row"><div><label for="fn">${T("fit_reps")}</label><select id="fn">${[1, 2, 3].map(n => `<option ${n === c.reps ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+    <div><label for="fr">${T("fit_rest")}</label><select id="fr">${[2, 3, 4, 5, 6, 8, 10, 12, 15].map(n => `<option value="${n}" ${n === c.rest ? "selected" : ""}>${T("fit_min", { n })}</option>`).join("")}</select></div></div>
+  <label>${T("fit_sock")}</label><div class="chips" id="fs">${["left_ankle", "right_ankle"].map(p => `<button type="button" class="chip ${c.side === p ? "on" : ""}" data-p="${p}">${T("pos_" + p)}</button>`).join("")}</div>
+  <div class="card"><b>${T("fit_how_h")}</b><div class="meta">${T(c.kind === "skip" ? "fit_how_skip" : "fit_how_run", { n: c.reps, d: c.dur, r: c.rest, total: c.reps * c.dur + (c.reps - 1) * c.rest })}</div></div>
+  <div class="card"><b>${T("fit_safe_h")}</b><div class="meta">${T("fit_safe")}</div></div>
+  <button id="fgo" class="gz-go">${T("fit_start")}</button>
+  ${H.length ? `<h2>${T("fit_hist")}</h2>${H.slice(0, 8).map(f => `<div class="card tap" data-fit="${f.id}"><div class="kv"><span><b>${esc(fitLabel(f))}</b><span class="meta"> · ${esc(dfmt(new Date(f.at), { day: "numeric", month: "short" }))}</span></span><span><b class="lime">${f.score ?? "–"}</b> <span class="meta">${T("fit_pts")}</span></span></div></div>`).join("")}` : ""}
+  ${best(1) != null || best(2) != null || best(5) != null ? `<div class="hint">${T("fit_bests", { a: best(1) ?? "–", b: best(2) ?? "–", c: best(5) ?? "–" })}</div>` : ""}`;
+};
+screens.fit.init = () => {
+  if (!$("#fgo")) return;
+  const c = S.fitCfg;
+  $("#fk").onclick = e => { const b = e.target.closest("button"); if (!b) return; c.kind = b.dataset.v; render(); };
+  $("#fd").onclick = e => { const b = e.target.closest("button"); if (!b) return; c.dur = +b.dataset.v; c.rest = FIT_REST[c.dur]; render(); };
+  $("#fn").onchange = e => { c.reps = +e.target.value; render(); };
+  $("#fr").onchange = e => { c.rest = +e.target.value; render(); };
+  $("#fs").onclick = e => { const b = e.target.closest(".chip"); if (!b) return; c.side = b.dataset.p; render(); };
+  document.querySelectorAll("[data-fit]").forEach(x => x.onclick = () => { S.viewFit = x.dataset.fit; go("fitres"); });
+  $("#fgo").onclick = () => {
+    const k = currentSkater();
+    FR.run = { id: uid(), skater_id: k.id, kind: c.kind, dur: c.dur, reps: c.reps, rest: c.rest, side: c.side, at: new Date().toISOString(), done: [], phase: "ready", t0: performance.now(),
+      lvl: 0.7 + 0.25 * fitRand(Date.now() & 0xffff)(), seed: Date.now() & 0xffffff };
+    persist(); go("fitrun");
+  };
+};
+function fitPhaseLen(R) { return R.phase === "ready" ? 5 : R.phase === "work" ? R.dur * 60 : R.phase === "rest" ? R.rest * 60 : 0; }
+function fitNext(R) {                                 // phase over: ready → work → (distance) → rest → ready → … → done
+  if (R.phase === "ready") { R.phase = "work"; R.sig = (R.kind === "skip" ? FITSIM.skip : FITSIM.run)(R.dur * 60, R.lvl, R.done.length, R.seed + R.done.length * 7919); }
+  else if (R.phase === "work") { R.last = FITDET.summary(R.kind, R.sig, R.dur * 60, null); delete R.sig;
+    if (R.kind === "run") { R.phase = "dist"; R.simDist = Math.round(R.last.count * (1.2 + 0.35 * R.lvl) * (R.dur > 2 ? 0.92 : 1) / 5) * 5; }
+    else { R.done.push(R.last); R.phase = R.done.length >= R.reps ? "done" : "rest"; } }
+  else if (R.phase === "rest") R.phase = "ready";
+  R.t0 = performance.now(); if (navigator.vibrate) navigator.vibrate(R.phase === "work" ? [80, 60, 80] : 200);
+  if (R.phase === "done") return fitSave(R);
+  render();
+}
+function fitSave(R) {
+  const f = { id: R.id, skater_id: R.skater_id, kind: R.kind, dur: R.dur, rest: R.rest, side: R.side, at: R.at, reps: R.done, score: fitScore(R.done), simulated: true };
+  S.fits = S.fits || []; S.fits.push(f); FR.run = null; clearInterval(FR.timer); S.viewFit = f.id; persist(); go("fitres");
+}
+screens.fitrun = () => {
+  const R = FR.run; if (!R) { setTimeout(() => go("fit")); return ""; }
+  const el = (performance.now() - R.t0) / 1000, left = Math.max(0, fitPhaseLen(R) - el), rep = R.done.length + 1;
+  const head = `<p class="gz-hi">${esc(fitLabel(R))} · ${T("fit_rep", { n: Math.min(rep, R.reps), of: R.reps })}</p>`;
+  if (R.phase === "dist") return `${head}<h1>${T("fit_dist_h")}</h1><p class="sub">${T("fit_dist_d", { n: R.last.count })}</p>
+    <label for="fdist">${T("fit_dist_l")}</label><input id="fdist" type="number" inputmode="numeric" value="${R.simDist}"><div class="hint">${T("fit_dist_proto")}</div>
+    <button id="fdok">${T("fit_dist_ok")}</button>`;
+  const big = R.phase === "ready" ? Math.ceil(left) : mmss(left);
+  const live = R.phase === "work" ? `<div class="mstats" style="justify-content:center"><div><b class="lime" id="fcnt">0</b>${T(R.kind === "skip" ? "fit_jumps" : "fit_steps")}</div>${R.kind === "skip" ? `<div><b id="fh">–</b>${T("fit_cm")}</div>` : ""}</div>` : "";
+  const prev = R.done.length ? `<div class="card">${R.done.map((d, i) => `<div class="kv"><span>${T("fit_rep", { n: i + 1, of: R.reps })}</span><span><b>${d.count}</b> ${T(R.kind === "skip" ? "fit_jumps" : "fit_steps")}${d.height_cm != null ? ` · ${d.height_cm} cm` : ""}${d.points != null ? ` · <b class="lime">${d.points}</b> ${T("fit_pts")}` : ""}</span></div>`).join("")}</div>` : "";
+  return `${head}<h1>${T("fit_ph_" + R.phase)}</h1><p class="sub">${T("fit_ph_" + R.phase + "_d", { r: R.rest })}</p>
+  <div class="gz-pracbox striped"><div class="timer" id="ftm">${big}</div></div>${live}${prev}
+  <div class="row">${R.phase === "rest" ? `<button class="secondary" id="fskip">${T("fit_rest_skip")}</button>` : ""}<button class="secondary" id="fstop" style="color:var(--signal)">${T("fit_stop")}</button></div>
+  <div class="hint">${T("fit_proto_sensor")}</div>`;
+};
+screens.fitrun.init = () => {
+  const R = FR.run; clearInterval(FR.timer); if (!R) return;
+  if ($("#fdok")) $("#fdok").onclick = () => { const v = Math.max(0, +$("#fdist").value || 0); R.last = Object.assign(R.last, FITDET.summary("run", [], R.dur * 60, v), { count: R.last.count, per_min: R.last.per_min, rate: R.last.rate, held: R.last.held });
+    R.done.push(R.last); R.phase = R.done.length >= R.reps ? "done" : "rest"; R.t0 = performance.now(); if (R.phase === "done") return fitSave(R); render(); };
+  if ($("#fstop")) $("#fstop").onclick = () => { if (!confirm(t("fit_stop_q"))) return; if (R.done.length) { R.reps = R.done.length; fitSave(R); } else { FR.run = null; clearInterval(FR.timer); go("fit"); } };
+  if ($("#fskip")) $("#fskip").onclick = () => fitNext(R);
+  if (R.phase === "dist") return;
+  FR.timer = setInterval(() => {
+    const e = $("#ftm"); if (!e || FR.run !== R) return clearInterval(FR.timer);
+    const el = (performance.now() - R.t0) / 1000, left = fitPhaseLen(R) - el;
+    if (left <= 0) { clearInterval(FR.timer); return fitNext(R); }
+    e.textContent = R.phase === "ready" ? Math.ceil(left) : mmss(left);
+    if (R.phase === "work" && R.sig) {                 // live count from the (simulated) stream so far
+      const n = Math.min(R.sig.length, Math.round(el * FIT_HZ)), part = R.sig.slice(0, n);
+      if (R.kind === "skip") { const J = FITDET.jumps(part); $("#fcnt").textContent = J.length; const L = J.slice(-10); if (L.length) $("#fh").textContent = fitAvg(L.map(j => j.h)).toFixed(1); }
+      else $("#fcnt").textContent = 2 * FITDET.strikes(part).length;
+    }
+  }, 250);
+};
+function fitBars(rate) {                              // pace per 10 s as small bars
+  const m = Math.max(...rate, 1);
+  return `<div style="display:flex;align-items:flex-end;gap:3px;height:56px;margin:6px 0">${rate.map((v, i) => `<i title="${v}/min" style="flex:1;height:${Math.max(4, v / m * 100)}%;background:${i >= rate.length * 0.8 ? "var(--signal)" : i < rate.length * 0.2 ? "var(--lime)" : "var(--cyan)"};border-radius:3px"></i>`).join("")}</div>`;
+}
+screens.fitres = () => {
+  const f = (S.fits || []).find(x => x.id === S.viewFit); if (!f) { setTimeout(() => go("fit")); return ""; }
+  const prev = fitTests({ id: f.skater_id }).filter(x => x.id !== f.id && x.kind === f.kind && x.dur === f.dur && x.at < f.at && x.score != null);
+  const p = prev[0], d = p && f.score != null ? f.score - p.score : null, R = f.reps, skip = f.kind === "skip";
+  const held = Math.round(fitAvg(R.map(r => r.held).filter(x => x != null)) || 0), r1 = R[0] && R[0].points, rN = R.length > 1 ? R[R.length - 1].points : null;
+  const rows = [[T(skip ? "fit_jumps" : "fit_steps"), r => r.count], [T("fit_per_min"), r => r.per_min]].concat(skip ? [[T("fit_height"), r => r.height_cm + " cm"]] : [[T("fit_dist"), r => r.dist != null ? r.dist + " m" : "–"]])
+    .concat([[T("fit_held"), r => r.held != null ? r.held + "%" : "–"], [T("fit_pts"), r => `<b class="lime">${r.points ?? "–"}</b>`]]);
+  return `${back("fit", "")}<p class="gz-hi">${esc(dfmt(new Date(f.at), { weekday: "short", day: "numeric", month: "short" }))}</p><h1>${esc(fitLabel(f))}</h1>
+  <div class="nextup striped"><div class="kick">${T("fit_score")}</div><div class="ttl">${f.score ?? "–"}</div>
+    <div class="mstats" style="flex-wrap:wrap"><div><b>${held}%</b>${T("fit_held_short")}</div>${rN != null ? `<div><b>${Math.round(100 * rN / r1)}%</b>${T("fit_repeat_short")}</div>` : ""}${d != null ? `<div><b class="${d >= 0 ? "lime" : ""}">${d >= 0 ? "+" : ""}${d}</b>${T("fit_vs_last")}</div>` : ""}</div></div>
+  <div class="card"><table class="mt"><tr><th></th>${R.map((_, i) => `<th>${T("fit_rep_short", { n: i + 1 })}</th>`).join("")}</tr>${rows.map(([l, fn]) => `<tr><td>${l}</td>${R.map(r => `<td>${fn(r)}</td>`).join("")}</tr>`).join("")}</table></div>
+  <div class="card"><b>${T("fit_pace_h")}</b><div class="meta">${T("fit_pace_d")}</div>${R.map((r, i) => `<div class="meta" style="margin-top:8px">${T("fit_rep_short", { n: i + 1 })}${skip && r.h_first != null ? ` · ${T("fit_h_change", { a: r.h_first, b: r.h_last })}` : ""}</div>${fitBars(r.rate)}`).join("")}</div>
+  <div class="card"><b>${T("fit_read_h")}</b><div class="meta">${fitRead(f, held, r1, rN)}</div></div>
+  <div class="hint">${T(skip ? "fit_score_how_skip" : "fit_score_how_run")} ${f.simulated ? T("fit_proto_note") : ""}</div>
+  <button class="link" id="fdel" style="color:var(--signal)">${T("fit_delete")}</button>`;
+};
+screens.fitres.init = () => { if ($("#fdel")) $("#fdel").onclick = () => { if (!confirm(t("fit_delete_q"))) return; S.fits = S.fits.filter(x => x.id !== S.viewFit); persist(); go("fit"); }; };
+function fitRead(f, held, r1, rN) {                   // plain-language read: what limits this skater now
+  const out = [];
+  out.push(T(held >= 85 ? "fit_r_held_good" : held >= 70 ? "fit_r_held_ok" : "fit_r_held_low", { n: held, d: f.dur }));
+  if (rN != null && r1) { const q = Math.round(100 * rN / r1); out.push(T(q >= 92 ? "fit_r_rep_good" : "fit_r_rep_low", { n: q })); }
+  out.push(T(f.dur === 5 ? "fit_r_5" : f.dur === 2 ? "fit_r_2" : "fit_r_1"));
+  return out.join(" ");
+}
 
 // ---------------------------------------------------------------- Practice: confirm and start, then everything happens in the running session
 screens.practice = () => {
@@ -2932,7 +3123,7 @@ function render() {
   if (r === "learn" && role() === "coach") r = "club";
   if (("#" + r) !== location.hash) history.replaceState(null, "", "#" + r);
   document.body.classList.toggle("onboard", !SHELL.includes(r));
-  document.body.classList.toggle("gz", ["skate", "sensor", "practice", "live", "races", "raceadd", "race", "racestart", "racepost", "meetclose", "manual", "stopwatch"].includes(r));
+  document.body.classList.toggle("gz", ["skate", "sensor", "practice", "live", "fit", "fitrun", "fitres", "races", "raceadd", "race", "racestart", "racepost", "meetclose", "manual", "stopwatch"].includes(r));
   $("#tabs").hidden = !SHELL.includes(r);
   if (SHELL.includes(r)) shellTabs(r);
   $("#app").innerHTML = screens[r]() || "";
