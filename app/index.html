@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0A0E1A">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<title>SkateLog</title>
+<title>Slyde</title>
 <style>
   :root {
     --bg: #F2F2F7; --card: #E6EBF4; --ink: #0A0E1A; --muted: #535C72; --line: #D3DAE8; --soft: #D9E0EE;
@@ -330,10 +330,10 @@
 <div id="menu"><div class="sheet" id="sheet"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="print" aria-hidden="true"></div>
-<script src="i18n.js?v=0.28"></script>
+<script src="i18n.js?v=0.29"></script>
 <script>
 "use strict";
-const APP_VERSION = "0.28";
+const APP_VERSION = "0.29";
 const LEGAL = { terms: "1.0-draft", privacy: "1.0-draft" };
 const KEY = "skatelog.proto.v2";
 const PRICES = { pro: 10000, elite: 15000, coach: 1000 };
@@ -1873,10 +1873,10 @@ screens.racemarks.init = () => {
 
 // ---------------------------------------------------------------- export a report screen as PDF (the phone's print / Save as PDF), watermarked
 function exportReport(title, date) {
-  const by = (S.account && S.account.name) || "SkateLog";
+  const by = (S.account && S.account.name) || "Slyde";
   const d = esc(dfmt(new Date(date), { day: "numeric", month: "short", year: "numeric" }));
   const line = esc(t("export_wm", { by: esc(by), date: d }));
-  $("#print").innerHTML = `<div class="phead"><span>SkateLog · ${esc(title)}</span><span>${d}</span></div>${$("#app").innerHTML}
+  $("#print").innerHTML = `<div class="phead"><span>Slyde · ${esc(title)}</span><span>${d}</span></div>${$("#app").innerHTML}
     <div class="wm">${T("export_conf")}<small>${line}</small></div><div class="pfoot">${T("export_conf_short")} · ${line}</div>`;
   const old = document.title; document.title = `${title} - ${d}`;
   setTimeout(() => { window.print(); document.title = old; }, 50);
